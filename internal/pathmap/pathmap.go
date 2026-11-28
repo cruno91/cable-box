@@ -4,8 +4,9 @@
 // Rules:
 //   - Prefixes match on complete path components, longest match wins, and
 //     equal-length matches with different targets are rejected as ambiguous.
-//   - Plex paths may be POSIX or Windows (drive or UNC); each style is parsed
-//     by its own rules, never by the host's path/filepath semantics.
+//   - Plex paths may be POSIX or Windows (drive or UNC, including the
+//     extended-length \\?\ forms); each style is parsed by its own rules,
+//     never by the host's path/filepath semantics.
 //   - Relative paths, NUL bytes and "."/".." components are rejected, never
 //     resolved. The remainder's case and Unicode bytes are preserved.
 //
@@ -78,7 +79,23 @@ func parse(style Style, p string) (parsed, error) {
 		}
 		return parsed{root: "/", parts: parts, style: POSIX}, nil
 	case Windows:
-		q := strings.ReplaceAll(p, "/", `\`)
+		q := p
+		if rest, ok := strings.CutPrefix(p, `\\?\`); ok {
+			// Win32 extended-length path: '/' is literal, so a name can't
+			// contain it on NTFS. \\?\X:\... is X:\..., \\?\UNC\s\sh is \\s\sh.
+			if strings.ContainsRune(rest, '/') {
+				return parsed{}, fmt.Errorf("%w: '/' in extended-length path %q", ErrInvalidPath, p)
+			}
+			switch {
+			case len(rest) >= 4 && strings.EqualFold(rest[:4], `UNC\`):
+				q = `\\` + rest[4:]
+			case len(rest) >= 3 && isDriveLetter(rest[0]) && rest[1] == ':' && rest[2] == '\\':
+				q = rest
+			default:
+				return parsed{}, fmt.Errorf("%w: unsupported extended-length path %q", ErrInvalidPath, p)
+			}
+		}
+		q = strings.ReplaceAll(q, "/", `\`)
 		switch {
 		case strings.HasPrefix(q, `\\`):
 			// UNC: \\server\share\rest...

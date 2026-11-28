@@ -46,6 +46,13 @@ func TestMap(t *testing.T) {
 		{"other source maps", "plex2", "/data/movies/x.mkv", "/mnt/plex2/movies/x.mkv", "other-src", nil},
 		{"windows drive, mixed separators, case-insensitive prefix", "plexwin", `d:/media\TV\Show\S01E01.mkv`, "/mnt/nas/TV/Show/S01E01.mkv", "w-drive", nil},
 		{"windows UNC, case-insensitive server/share", "plexwin", `\\nas\SHARE\video\Movie\m.mp4`, "/mnt/video/Movie/m.mp4", "w-unc", nil},
+		{"extended-length drive path", "plexwin", `\\?\D:\Media\TV\Show\Long Name.mkv`, "/mnt/nas/TV/Show/Long Name.mkv", "w-drive", nil},
+		{"extended-length UNC path", "plexwin", `\\?\UNC\nas\share\Video\m.mp4`, "/mnt/video/m.mp4", "w-unc", nil},
+		{"extended-length with '/' rejected", "plexwin", `\\?\D:\Media/TV\x.mkv`, "", "", ErrInvalidPath},
+		{"extended-length dotdot rejected", "plexwin", `\\?\D:\Media\..\x.mkv`, "", "", ErrInvalidPath},
+		{"extended-length volume GUID rejected", "plexwin", `\\?\Volume{0000}\Media\x.mkv`, "", "", ErrInvalidPath},
+		{"device namespace rejected", "plexwin", `\\.\D:\Media\x.mkv`, "", "", ErrInvalidPath},
+		{"forward-slash extended prefix is not extended", "plexwin", `//?/D:/Media/x.mkv`, "", "", ErrInvalidPath},
 		{"windows dotdot rejected", "plexwin", `D:\Media\..\Windows\x.mkv`, "", "", ErrInvalidPath},
 		{"windows relative rejected", "plexwin", `Media\x.mkv`, "", "", ErrInvalidPath},
 		{"windows other drive no mapping", "plexwin", `E:\Media\x.mkv`, "", "", ErrNoMapping},
@@ -112,7 +119,7 @@ func FuzzMapNeverEscapes(f *testing.F) {
 		{ID: "p", SourceID: "s", Style: POSIX, SourcePrefix: "/volume1/media", TargetRoot: "/mnt/nas", Enabled: true},
 		{ID: "w", SourceID: "w", Style: Windows, SourcePrefix: `D:\Media`, TargetRoot: "/mnt/win", Enabled: true},
 	})
-	for _, s := range []string{"/volume1/media/a/b.mkv", "/volume1/media/../x", `D:\Media\a\..\..\b`, "/volume1/media//./a", `D:\Media/x\y.mkv`} {
+	for _, s := range []string{"/volume1/media/a/b.mkv", "/volume1/media/../x", `D:\Media\a\..\..\b`, "/volume1/media//./a", `D:\Media/x\y.mkv`, `\\?\D:\Media\x.mkv`, `\\?\UNC\h\s\x`} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, in string) {
