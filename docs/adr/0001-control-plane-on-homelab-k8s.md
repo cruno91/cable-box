@@ -4,7 +4,7 @@
 
 ## Context
 
-The CRT Raspberry Pi 5 has 4 GB of RAM and already runs FS42, MPV and the display stack. The homelab runs Argo CD-managed clusters with Gateway API and Traefik, cert-manager (LAN-only, split-horizon DNS) and SOPS secrets. A `prod` cluster will host this project.
+The CRT Raspberry Pi 4 has 4 GB of RAM and runs FS42, MPV and the display stack. The homelab runs Argo CD-managed clusters with Gateway API and Traefik, cert-manager (LAN-only, split-horizon DNS) and SOPS secrets. A `prod` cluster will host this project.
 
 ## Decision
 

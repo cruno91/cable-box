@@ -3,7 +3,7 @@
 | WP | Scope | Status |
 |---|---|---|
 | WP0 | Upstream integration: pin, sandbox, shared-symlink PoC, activation/rollback method | Done in the sandbox. Pi items open ([VERIFICATION.md](VERIFICATION.md#open-items-require-the-pi)) |
-| WP1 | Catalog and path mapping: Plex adapter, catalog, migrations, fixture Plex server, sync job | In progress (`internal/pathmap` done) |
+| WP1 | Catalog and path mapping: Plex adapter, catalog, migrations, fixture Plex server, sync job | In progress (`internal/pathmap`, `internal/plex` and the fixture server done; catalog, migrations and sync job next) |
 | WP2 | Channel schema, resolver, LLM drafting with a fixture provider | Not started |
 | WP3 | Compiler and Pi worker: manifest, links, FS42 adapter, preview build, journaled activation and rollback | Not started |
 | WP4 | Control-plane API and jobs: HTTP API, OpenAPI, durable jobs, device auth, worker protocol | Not started |
@@ -75,7 +75,7 @@
 Needed before the first real deployment:
 
 - Filler/bumper clips. Every channel needs them, and none are fetched automatically.
-- Plex URL, a read-only token, and the library sections to use.
+- Plex URL, a token (Plex owner tokens have full server access; see [pi-setup.md](pi-setup.md#credentials)), and the library sections to use.
 - NAS share and protocol (NFS/SMB), and the read-only mount paths on the Pi.
 - Read-only Pi access to record:
   - the installed FS42 commit and path;
