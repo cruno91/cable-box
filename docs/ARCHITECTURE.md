@@ -31,8 +31,15 @@ The manager and PostgreSQL run in the homelab `prod` cluster ([ADR-0001](adr/000
 
 - Identity comes from Plex metadata, never from directory names. `ratingKey` is server-scoped and can change after a rescan. GUIDs can be missing or shared. Never merge items on title alone.
 - Model: source → library → item (show / season / episode / movie) → versions → ordered parts. A membership references an item plus its chosen version and part. Many memberships can share one file.
-- One single-part version per item, picked deterministically: supported container/codec, then operator preference, then a stable tie-breaker. Multipart-only items are reported and excluded.
-- Only a complete, successful sync marks unseen items unavailable. Partial syncs never remove anything. History is kept.
+- One single-part version per item, picked deterministically by `catalog.Select`:
+  - the file has an extension FS42 finds, and the video codec is allowed (if the policy lists codecs);
+  - then the height preference;
+  - then the lowest Plex media ID.
+
+  Multipart-only items are reported and excluded.
+- Genres come from Plex's per-genre listings, since list responses truncate them. Seasons and episodes inherit the show's genres, marked as inherited (`media_item_genres` view).
+- Each library has at most one sync running (advisory lock), and a sync first checks the Plex machine identifier.
+- Only a complete, successful sync marks unseen items unavailable. Partial syncs never do. A version or part that's missing from an item's Plex listing is marked unavailable whenever the item is read. Rows are never deleted, so history is kept.
 - Metadata sync never scans the NAS.
 - Times are stored as UTC instants, with original air dates kept separately. Durations are integer milliseconds, converted once at the FS42 boundary.
 

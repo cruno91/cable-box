@@ -75,6 +75,7 @@ type Server struct {
 	mu         sync.Mutex
 	sections   []Section
 	items      map[string][]Item
+	machineID  string
 	listTagCap int
 	omitTotal  bool
 	fault      func(r *http.Request) int
@@ -84,7 +85,7 @@ type Server struct {
 
 // New starts a server that is closed when the test ends.
 func New(t testing.TB) *Server {
-	s := &Server{items: map[string][]Item{}, listTagCap: 2}
+	s := &Server{items: map[string][]Item{}, machineID: "fixture-machine", listTagCap: 2}
 	s.srv = httptest.NewServer(http.HandlerFunc(s.handle))
 	s.URL = s.srv.URL
 	t.Cleanup(s.srv.Close)
@@ -95,6 +96,14 @@ func (s *Server) AddSection(sec Section) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sections = append(s.sections, sec)
+}
+
+// RemoveSection deletes a section and its items.
+func (s *Server) RemoveSection(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sections = slices.DeleteFunc(s.sections, func(sec Section) bool { return sec.Key == key })
+	delete(s.items, key)
 }
 
 // Add appends items to a section, in server order.
@@ -116,6 +125,10 @@ func (s *Server) Remove(section, ratingKey string) {
 		}
 	}
 }
+
+// SetMachineIdentifier changes the identity's machineIdentifier (default
+// "fixture-machine").
+func (s *Server) SetMachineIdentifier(id string) { s.mu.Lock(); s.machineID = id; s.mu.Unlock() }
 
 // SetListTagCap truncates genre lists in /all responses (default 2, as PMS
 // 1.43 does). 0 disables truncation.
@@ -175,8 +188,11 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
 	switch {
 	case p == "/identity":
+		s.mu.Lock()
+		id := s.machineID
+		s.mu.Unlock()
 		s.json(w, map[string]any{"size": 0, "apiVersion": "1.2.3", "claimed": true,
-			"machineIdentifier": "fixture-machine", "version": "1.43.5.0-fixture"}, nil)
+			"machineIdentifier": id, "version": "1.43.5.0-fixture"}, nil)
 	case p == "/library/sections":
 		s.mu.Lock()
 		dirs := []map[string]any{}

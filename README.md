@@ -20,6 +20,9 @@ Status: early development. See [docs/ROADMAP.md](docs/ROADMAP.md).
 |---|---|
 | `internal/plex/` | Read-only Plex API client; `plextest/` is the fixture Plex server |
 | `internal/pathmap/` | Plex path → Pi mount path translation |
+| `internal/catalog/` | Media catalog in PostgreSQL: Plex sync, version selection, path mappings |
+| `internal/db/` | Database connection and schema migrations; `dbtest/` gives tests a throwaway database |
+| `cmd/manager/` | Control plane: `migrate`, `sync` |
 | `cmd/plexcheck/` | Read-only check: scans Plex, maps every file path, reports what doesn't resolve |
 | `internal/fs42/probe/` | Read-only FS42 verifier, run inside FS42's Python environment |
 | `test/integration/fs42/` | Pinned arm64 FS42 sandbox image, synthetic NAS generator, integration harnesses |
@@ -30,7 +33,7 @@ Status: early development. See [docs/ROADMAP.md](docs/ROADMAP.md).
 You need Go 1.27+, Docker with linux/arm64 support, and `make`.
 
 ```sh
-go test ./...   # unit tests
+make test       # Go tests, with a throwaway local PostgreSQL
 make wp0        # FS42 sandbox suites
 ```
 

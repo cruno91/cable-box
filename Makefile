@@ -5,12 +5,28 @@ FS42_SHA      := c313f7dd622991a7ef58b46fa7c24d6b11037270
 SANDBOX_IMAGE := cablebox/fs42-sandbox:$(shell echo $(FS42_SHA) | cut -c1-7)
 NAS_VOLUME    := cablebox-fakenas
 EVIDENCE      := .work/evidence
+PG_IMAGE      := postgres:18.7
+PG_CONTAINER  := cablebox-pg
+PG_URL        := postgres://postgres@127.0.0.1:55432/postgres?sslmode=disable
 DOCKER_RUN    := docker run --rm --platform linux/arm64 \
 	-v $(NAS_VOLUME):/mnt/nas:ro \
 	-v $(CURDIR)/test/integration/fs42:/h:ro \
 	-v $(CURDIR)/internal/fs42/probe:/probe:ro
 
-.PHONY: sandbox-image-name fs42-image fs42-lock fixtures wp0 wp0-poc wp0-activation wp0-upstream-tests
+.PHONY: db-up db-down test sandbox-image-name fs42-image fs42-lock fixtures wp0 wp0-poc wp0-activation wp0-upstream-tests
+
+db-up: ## start a throwaway local PostgreSQL on 127.0.0.1:55432 (in-memory; gone after db-down)
+	@docker inspect $(PG_CONTAINER) >/dev/null 2>&1 || docker run -d --name $(PG_CONTAINER) -p 127.0.0.1:55432:5432 \
+	  -e POSTGRES_HOST_AUTH_METHOD=trust --tmpfs /var/lib/postgresql $(PG_IMAGE) \
+	  -c fsync=off -c synchronous_commit=off -c full_page_writes=off >/dev/null
+	@for i in $$(seq 30); do docker exec $(PG_CONTAINER) pg_isready -U postgres -q && break; sleep 1; done
+	@echo 'export CABLEBOX_TEST_DATABASE_URL="$(PG_URL)"'
+
+db-down: ## remove the local PostgreSQL and its data
+	docker rm -f $(PG_CONTAINER)
+
+test: db-up ## all Go tests, including database tests
+	CABLEBOX_TEST_DATABASE_URL='$(PG_URL)' go test -race -count=1 ./...
 
 fs42-image: ## build the pinned FS42 sandbox image (NO_BUILD=1 reuses an existing one)
 	@if [ -n "$(NO_BUILD)" ] && docker image inspect $(SANDBOX_IMAGE) >/dev/null 2>&1; then \

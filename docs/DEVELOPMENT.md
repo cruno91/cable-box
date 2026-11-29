@@ -8,6 +8,15 @@
 
 Upstream FS42 runs only inside the sandbox container, never on the host.
 
+## Database
+
+The control plane uses PostgreSQL 18. `make test` starts a throwaway local server (`make db-up`, in memory on `127.0.0.1:55432`) and runs every Go test against it. `make db-down` removes it.
+
+- Each database test creates and drops its own database (`internal/db/dbtest`). Without `CABLEBOX_TEST_DATABASE_URL` those tests skip, or fail in CI.
+- `manager` reads its database URL from `CABLEBOX_DATABASE_URL`, never a flag.
+- Migrations are `internal/db/migrations/NNNN_name.sql`, numbered without gaps. Never edit an applied migration; add a new one. `manager migrate` refuses an edited one, or a database newer than the binary.
+- When changing `PG_IMAGE` in the `Makefile`, change the CI service image too.
+
 ## FS42 sandbox
 
 `test/integration/fs42/Dockerfile` builds a linux/arm64 `debian:trixie-slim` image containing distro Python, ffmpeg, the pinned FS42, and dependencies from `requirements.lock`.

@@ -3,7 +3,7 @@
 | WP | Scope | Status |
 |---|---|---|
 | WP0 | Upstream integration: pin, sandbox, shared-symlink PoC, activation/rollback method | Done in the sandbox. Pi items open ([VERIFICATION.md](VERIFICATION.md#open-items-require-the-pi)) |
-| WP1 | Catalog and path mapping: Plex adapter, catalog, migrations, fixture Plex server, sync job | In progress (`internal/pathmap`, `internal/plex` and the fixture server done; catalog, migrations and sync job next) |
+| WP1 | Catalog and path mapping: Plex adapter, catalog, migrations, fixture Plex server, sync job | Gate passes on fixtures. A full sync against the real library is open |
 | WP2 | Channel schema, resolver, LLM drafting with a fixture provider | Not started |
 | WP3 | Compiler and Pi worker: manifest, links, FS42 adapter, preview build, journaled activation and rollback | Not started |
 | WP4 | Control-plane API and jobs: HTTP API, OpenAPI, durable jobs, device auth, worker protocol | Not started |
