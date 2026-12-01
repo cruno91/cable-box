@@ -11,7 +11,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -176,6 +175,7 @@ type Item struct {
 	LibraryID     string
 	RatingKey     string
 	Kind          string // movie, show, season, episode
+	GUID          string // Plex GUID, e.g. plex://show/...; empty when Plex has none
 	Title         string
 	Year          int    // 0 when unknown
 	AirDate       string // YYYY-MM-DD or empty
@@ -189,30 +189,13 @@ type Item struct {
 
 // ItemByRatingKey looks up an item by its source-scoped Plex ratingKey.
 func (s *Store) ItemByRatingKey(ctx context.Context, sourceID, ratingKey string) (Item, error) {
-	var it Item
-	var year *int32
-	var air *time.Time
-	var dur *int64
-	err := s.pool.QueryRow(ctx, `
-		select id, source_id, library_id, rating_key, kind, title, year, air_date, season_number, episode_number,
-			duration_ms, coalesce(parent_id::text, ''), coalesce(show_id::text, ''), available
-		from media_items where source_id = $1 and rating_key = $2`, sourceID, ratingKey).
-		Scan(&it.ID, &it.SourceID, &it.LibraryID, &it.RatingKey, &it.Kind, &it.Title, &year, &air,
-			&it.SeasonNumber, &it.EpisodeNumber, &dur, &it.ParentID, &it.ShowID, &it.Available)
+	it, err := scanItem(s.pool.QueryRow(ctx, `select `+itemColumns+` from media_items i
+		where i.source_id = $1 and i.rating_key = $2`, sourceID, ratingKey))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Item{}, fmt.Errorf("%w: item %s/%s", ErrNotFound, sourceID, ratingKey)
 	}
 	if err != nil {
 		return Item{}, fmt.Errorf("catalog: item: %w", err)
-	}
-	if year != nil {
-		it.Year = int(*year)
-	}
-	if air != nil {
-		it.AirDate = air.Format(time.DateOnly)
-	}
-	if dur != nil {
-		it.DurationMS = *dur
 	}
 	return it, nil
 }
@@ -238,39 +221,6 @@ func (s *Store) Genres(ctx context.Context, itemID string) ([]Genre, error) {
 // Versions returns an item's versions with their parts in ordinal order,
 // unavailable ones included.
 func (s *Store) Versions(ctx context.Context, itemID string) ([]Version, error) {
-	rows, _ := s.pool.Query(ctx, `
-		select v.id, v.plex_media_id, v.container, v.video_codec, v.audio_codec,
-			coalesce(v.width, 0), coalesce(v.height, 0), coalesce(v.bitrate_kbps, 0), v.available,
-			p.id, p.ordinal, p.plex_part_id, p.file, coalesce(p.size_bytes, 0), coalesce(p.duration_ms, 0), p.available
-		from media_versions v left join media_parts p on p.version_id = v.id
-		where v.item_id = $1 order by v.plex_media_id, v.id, p.ordinal`, itemID)
-	defer rows.Close()
-	var out []Version
-	for rows.Next() {
-		var v Version
-		var pid *string
-		var p Part
-		var ord *int32
-		var ppid, size, dur *int64
-		var file *string
-		var pavail *bool
-		if err := rows.Scan(&v.ID, &v.PlexMediaID, &v.Container, &v.VideoCodec, &v.AudioCodec,
-			&v.Width, &v.Height, &v.BitrateKbps, &v.Available,
-			&pid, &ord, &ppid, &file, &size, &dur, &pavail); err != nil {
-			return nil, fmt.Errorf("catalog: versions: %w", err)
-		}
-		if n := len(out); n == 0 || out[n-1].ID != v.ID {
-			out = append(out, v)
-		}
-		if pid != nil {
-			p = Part{ID: *pid, Ordinal: int(*ord), PlexPartID: *ppid, File: *file, SizeBytes: *size,
-				DurationMS: *dur, Available: *pavail}
-			last := &out[len(out)-1]
-			last.Parts = append(last.Parts, p)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("catalog: versions: %w", err)
-	}
-	return out, nil
+	m, err := s.VersionsByItem(ctx, []string{itemID})
+	return m[itemID], err
 }

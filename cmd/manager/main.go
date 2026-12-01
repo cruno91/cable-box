@@ -9,6 +9,12 @@
 // identifier), refreshes its libraries, enables the -sections libraries,
 // stores -map path mappings, syncs every enabled library and prints the runs
 // as JSON. It exits 1 if any run didn't complete. It only reads from Plex.
+//
+//	manager channel check|save|find ...
+//
+// check resolves channel definition files against the catalog and prints a
+// report; save also stores each as a new revision when it changed. Both exit 1
+// on any error. find searches show and movie titles.
 package main
 
 import (
@@ -33,7 +39,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: manager migrate | manager sync -url URL -token-file PATH [flags]")
+	fmt.Fprintln(os.Stderr, "usage: manager migrate | manager sync -url URL -token-file PATH [flags] | manager channel ...")
 	os.Exit(2)
 }
 
@@ -47,6 +53,8 @@ func main() {
 		err = migrate()
 	case "sync":
 		err = syncCmd(os.Args[2:], os.Stdout)
+	case "channel":
+		err = channelCmd(os.Args[2:], os.Stdout)
 	default:
 		usage()
 	}

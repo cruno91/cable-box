@@ -52,18 +52,22 @@ The `internal/pathmap` package doc covers the translation rules. On the Pi, the 
 
 ## Channel definitions
 
-A channel is a versioned application JSON document (not FS42 JSON) with:
-- display name, channel number and timezone (which must equal the Pi's timezone);
-- **pools**: filters (kind, genre, year range, …) plus include and exclude IDs;
-- **programming blocks**: which pool is eligible on which days and hours.
+A channel is a versioned application JSON document (not FS42 JSON), schema 1, documented in the `internal/channel` package. It has:
+- key, display name, channel number and timezone (which must equal the Pi's timezone);
+- **pools**: `include` refs, a `match` theme filter (genres, production years), `require` (kinds, premiere and air years, runtime, title words; channel-level default) and `exclude` refs;
+- **days**: each day is a list of template names and blocks. A block airs one pool, or is `off_air`;
+- **seasons**: blocks that replace the regular schedule on yearly dates (`"December 1 - December 23"`). Hours a season leaves out keep the regular schedule.
 
 Rules:
-- Strict schema; unknown fields are rejected.
-- All seven days covered by non-overlapping, hour-aligned blocks. `24:00` is valid only as an end time.
-- Exclusions always win. Includes bypass theme filters only, never availability or kind checks.
-- Title mentions resolve to catalog IDs through deterministic search. Ambiguous titles return candidates; missing titles are reported.
+- Strict schema; unknown fields and trailing data are rejected.
+- Every day is tiled 00:00–24:00 by half-hour-aligned blocks, with no gaps or overlaps. `24:00` is valid only as an end time. Off-air blocks start and end on the hour.
+- Season dates don't overlap, may wrap the year, and never include February 29.
+- Members are the included items plus the items `match` selects, minus excluded items, all subject to `require` and availability. Includes bypass `match` only.
+- A ref is a GUID (Plex or `imdb://`/`tmdb://`/`tvdb://`) or a title with optional year and kind (`catalog.NormalizeTitle` matching), plus an optional season. Ambiguous or missing refs are errors that list candidates. Resolution pins title refs to GUIDs.
+- Resolution errors: an unresolved ref, a used pool with no members, a block that no member fits. Members longer than a block are reported and must not air in it.
+- The resolution digest covers the pinned definition, the version policy and every member's item, version and part. The same definition and catalog give the same digest.
 - FS42 controls actual airing (slot rounding, filler, rotation). Rules it can't honour come back as `unsupported_constraints` and need confirmation. Never drop them silently.
-- Reviewed revisions are immutable, and edits create new revisions. A channel's FS42 network key never changes.
+- Revisions are append-only and stored only when the digest changes. Channel numbers are unique across the lineup. A channel's FS42 network key never changes.
 
 ## Generated FS42 artifacts
 

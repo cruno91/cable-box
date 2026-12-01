@@ -41,6 +41,8 @@ A step succeeds only if **all** of these hold:
   - `skipped` empty
   - the expected stations loaded
 - Channel numbers and network names are unique across all configs, managed or not.
+- A slot's `tags` list splits the hour evenly by position. Compile an hour whose two half-hour blocks air different pools to a two-tag list, and set `max_duration` per position to the block's length.
+- Compile seasons to `week_overrides` keyed by the season's dates. FS42 falls back to the regular schedule per hour, so a season that overrides half an hour must emit the whole hour, taking the other half from the regular schedule.
 
 ## Media links
 

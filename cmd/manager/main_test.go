@@ -59,3 +59,68 @@ func TestSync(t *testing.T) {
 		t.Fatalf("incomplete run: %v\n%s", err, out.String())
 	}
 }
+
+func TestChannel(t *testing.T) {
+	t.Setenv(db.EnvURL, dbtest.Empty(t))
+	if err := migrate(); err != nil {
+		t.Fatal(err)
+	}
+	s := plextest.New(t)
+	s.AddSection(plextest.Section{Key: "2", Type: "show", Title: "Shows"})
+	s.Add("2",
+		plextest.Item{RatingKey: "20", Type: "show", Title: "Show", Year: 1995, GUID: "plex://show/20"},
+		plextest.Item{RatingKey: "21", Type: "episode", Title: "Pilot", ParentRatingKey: "20", GrandparentRatingKey: "20",
+			AirDate: "1995-01-01", DurationMS: 1_320_000, Media: []plextest.Media{{ID: 2,
+				Parts: []plextest.Part{{ID: 2, File: `X:\TV\Show\s01e01.mkv`, DurationMS: 1_320_000}}}}})
+	dir := t.TempDir()
+	tokFile := filepath.Join(dir, "token")
+	if err := os.WriteFile(tokFile, []byte(plextest.Token), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := syncCmd([]string{"-url", s.URL, "-token-file", tokFile, "-sections", "2"}, &out); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out.String())
+	}
+	write := func(name, title string) string {
+		p := filepath.Join(dir, name)
+		d := `{"schema": 1, "key": "` + strings.TrimSuffix(name, ".json") + `", "name": "Ch", "number": ` +
+			map[string]string{"a.json": "3", "b.json": "3", "c.json": "4"}[name] + `, "timezone": "America/New_York",
+			"pools": {"all": {"include": [{"title": "` + title + `"}]}},
+			"days": {"mon": [{"start": "00:00", "end": "24:00", "pool": "all"}], "tue": [{"start": "00:00", "end": "24:00", "pool": "all"}],
+			"wed": [{"start": "00:00", "end": "24:00", "pool": "all"}], "thu": [{"start": "00:00", "end": "24:00", "pool": "all"}],
+			"fri": [{"start": "00:00", "end": "24:00", "pool": "all"}], "sat": [{"start": "00:00", "end": "24:00", "pool": "all"}],
+			"sun": [{"start": "00:00", "end": "24:00", "off_air": true}]}}`
+		if err := os.WriteFile(p, []byte(d), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	a, b, c := write("a.json", "Show"), write("b.json", "Show"), write("c.json", "Missing")
+
+	out.Reset()
+	if err := channelCmd([]string{"check", a}, &out); err != nil {
+		t.Fatalf("check: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), `"members": 1`) || !strings.Contains(out.String(), `"digest": "sha256:`) {
+		t.Fatal(out.String())
+	}
+	out.Reset()
+	if err := channelCmd([]string{"check", a, b}, &out); err == nil || !strings.Contains(out.String(), "3 is used by") {
+		t.Fatalf("lineup: %v\n%s", err, out.String())
+	}
+	out.Reset()
+	if err := channelCmd([]string{"check", c}, &out); err == nil || !strings.Contains(out.String(), "not in the catalog") {
+		t.Fatalf("missing title: %v\n%s", err, out.String())
+	}
+	for i, want := range []string{`"created": true`, `"created": false`} {
+		out.Reset()
+		if err := channelCmd([]string{"save", a}, &out); err != nil || !strings.Contains(out.String(), want) {
+			t.Fatalf("save %d: %v\n%s", i, err, out.String())
+		}
+	}
+	out.Reset()
+	if err := channelCmd([]string{"find", "-kind", "show", "the show"}, &out); err != nil ||
+		!strings.Contains(out.String(), `"guid": "plex://show/20"`) {
+		t.Fatalf("find: %v\n%s", err, out.String())
+	}
+}

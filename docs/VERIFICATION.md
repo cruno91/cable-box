@@ -29,6 +29,8 @@ When changing the pin, re-read the upstream source listed for each rule. Check I
 | Corrupt target skipped | `process_one` | poc:H02 |
 | Dangling link aborts catalog build | `rich_find_media` | poc:H03 |
 | Directory symlinks followed recursively | `_rfind_media` | poc:H04 |
+| A slot `tags` list splits the hour evenly by position; `min_duration`/`max_duration` apply per position, to random picks only | `fs42/slot_reader.py` `get_tag_from_slot`, `fs42/liquid_schedule.py` `_fill`, `_slot_duration_limit` | |
+| `week_overrides` keyed `"Month D"` or `"Month D - Month D"` (may wrap the year) replace matching hours only; `date_overrides` take precedence; overlapping keys resolve in dict order; February 29 matches only in leap years | `fs42/slot_reader.py` `get_slot`, `_get_week_override`, `_date_key_matches`; `fs42/config_processor.py` `_process_week_overrides` | |
 | Subfolder names parsed as hints | `_process_subs`, `fs42/schedule_hint.py` `FOLDER_HINT_KLASSES` | |
 | Missing tag dir → 0 clips, fails at schedule | `fs42/catalog.py` `_scan_directory` | poc:H05 |
 | `--rebuild_catalog` deletes the station's schedule | `station_42.py` `rebuild_catalogs` | act:A03 |
