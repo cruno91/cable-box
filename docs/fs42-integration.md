@@ -33,7 +33,7 @@ A step succeeds only if **all** of these hold:
 
 ## Station configs
 
-- Use `"network_type": "standard"` with an absolute, per-revision `content_dir`.
+- Use `"network_type": "standard"` with an absolute, per-revision `content_dir`. The network name is `cm_<key>` and never changes.
 - Always set `bump_dir` to a directory that contains media, even when `commercial_free` is set. Without it, scheduling fails.
 - FS42 skips invalid configs at load time without failing. Before every build, the probe's `stations` output must show:
   - `schema_found: true`
@@ -41,7 +41,8 @@ A step succeeds only if **all** of these hold:
   - `skipped` empty
   - the expected stations loaded
 - Channel numbers and network names are unique across all configs, managed or not.
-- A slot's `tags` list splits the hour evenly by position. Compile an hour whose two half-hour blocks air different pools to a two-tag list, and set `max_duration` per position to the block's length.
+- A slot's `tags` list splits the hour evenly by position. Compile every hour to a two-tag list, one per half hour, with `max_duration` per position set to the minutes left in that position's block. `max_duration` counts from the slot, not from when content starts, and FS42 resumes mid-hour after content that ends on the half hour.
+- Without `fallback_tag`, a slot with no member short enough fails the whole day (`MatchingContentNotFound`), e.g. the half hour after a 90-minute movie in a two-hour block. Link the filler into a `fill` tag directory too and set `fallback_tag` to it. The fallback fill has no `max_duration`, so it must hold only short filler.
 - Compile seasons to `week_overrides` keyed by the season's dates. FS42 falls back to the regular schedule per hour, so a season that overrides half an hour must emit the whole hour, taking the other half from the regular schedule.
 
 ## Media links

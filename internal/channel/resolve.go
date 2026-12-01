@@ -69,6 +69,7 @@ type RefItem struct {
 // Member is one pool member with its chosen file.
 type Member struct {
 	ItemID     string `json:"item_id"`
+	SourceID   string `json:"source_id"`
 	Kind       string `json:"kind"`
 	Title      string `json:"title"`
 	Show       string `json:"show,omitempty"`
@@ -305,7 +306,7 @@ func (r *Resolver) resolvePool(ctx context.Context, d *Definition, name string, 
 		if dur == 0 {
 			dur = sel.Part.DurationMS
 		}
-		pr.Members = append(pr.Members, Member{ItemID: x.ID, Kind: x.Kind, Title: x.Title, Show: x.ShowTitle,
+		pr.Members = append(pr.Members, Member{ItemID: x.ID, SourceID: x.SourceID, Kind: x.Kind, Title: x.Title, Show: x.ShowTitle,
 			Season: x.Season, Episode: x.Episode, AirDate: x.AirDate, DurationMS: dur,
 			VersionID: sel.Version.ID, PartID: sel.Part.ID, File: sel.Part.File})
 		t := x.ShowTitle

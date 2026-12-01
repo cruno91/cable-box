@@ -78,7 +78,7 @@ func TestChannel(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := syncCmd([]string{"-url", s.URL, "-token-file", tokFile, "-sections", "2"}, &out); err != nil {
+	if err := syncCmd([]string{"-url", s.URL, "-token-file", tokFile, "-sections", "2", "-map", `windows:X:\=/mnt/nas`}, &out); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out.String())
 	}
 	write := func(name, title string) string {
@@ -117,6 +117,22 @@ func TestChannel(t *testing.T) {
 		if err := channelCmd([]string{"save", a}, &out); err != nil || !strings.Contains(out.String(), want) {
 			t.Fatalf("save %d: %v\n%s", i, err, out.String())
 		}
+	}
+	out.Reset()
+	gen := filepath.Join(dir, "gen")
+	if err := channelCmd([]string{"compile", "-out", gen, "-content-root", "/pi/gen", "-bump", "/pi/filler/b.mp4", a}, &out); err != nil {
+		t.Fatalf("compile: %v\n%s", err, out.String())
+	}
+	conf, err := os.ReadFile(filepath.Join(gen, "cm_a.json"))
+	if err != nil || !strings.Contains(string(conf), `"content_dir": "/pi/gen/a/`) {
+		t.Fatalf("config: %v\n%s", err, conf)
+	}
+	plan, err := os.ReadFile(filepath.Join(gen, "cm_a.links.json"))
+	if err != nil || !strings.Contains(string(plan), `"target": "/mnt/nas/TV/Show/s01e01.mkv"`) || !strings.Contains(string(plan), `"dir": "bump"`) {
+		t.Fatalf("plan: %v\n%s", err, plan)
+	}
+	if err := channelCmd([]string{"compile", "-out", gen, "-content-root", "/pi/gen", "-bump", "/b.mp4", "-season", "xmas=December 1", a}, &out); err == nil {
+		t.Fatal("unknown season accepted")
 	}
 	out.Reset()
 	if err := channelCmd([]string{"find", "-kind", "show", "the show"}, &out); err != nil ||

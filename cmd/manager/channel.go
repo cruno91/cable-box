@@ -8,16 +8,23 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/cruno91/cablebox/internal/catalog"
 	"github.com/cruno91/cablebox/internal/channel"
+	"github.com/cruno91/cablebox/internal/fs42"
 )
 
 const channelUsage = `usage:
   manager channel check [-full] [-prefer-height N] FILE...   resolve definitions; print a report
   manager channel save [-prefer-height N] FILE...            resolve and store new revisions
-  manager channel find [-kind show|movie] [-year N] TITLE    search the catalog`
+  manager channel find [-kind show|movie] [-year N] TITLE    search the catalog
+  manager channel compile -out DIR -content-root PATH [-sample N] [-season NAME=DATES] [-bump PATH] FILE...
+                                                             write FS42 station configs and link plans`
 
 func channelCmd(args []string, w io.Writer) error {
 	if len(args) == 0 {
@@ -28,6 +35,8 @@ func channelCmd(args []string, w io.Writer) error {
 		return channelResolve(args[0], args[1:], w)
 	case "find":
 		return channelFind(args[1:], w)
+	case "compile":
+		return channelCompile(args[1:], w)
 	}
 	return errors.New(channelUsage)
 }
@@ -192,4 +201,111 @@ func channelFind(args []string, w io.Writer) error {
 		return out
 	}
 	return encode(w, map[string][]hit{"matches": conv(res.Matches), "suggestions": conv(res.Suggestions)})
+}
+
+func channelCompile(args []string, w io.Writer) error {
+	fs := flag.NewFlagSet("compile", flag.ExitOnError)
+	out := fs.String("out", "", "directory for <network>.json configs and <network>.links.json plans")
+	root := fs.String("content-root", "", "absolute directory on the Pi that holds <key>/<revision> link trees")
+	n := fs.Int("sample", 0, "keep at most N members per pool (0 keeps all)")
+	height := fs.Int("prefer-height", 0, "prefer versions at or below this height")
+	var seasons, bumps mapFlags
+	fs.Var(&seasons, "season", `move a season's dates for testing, "name=Month D[ - Month D]", repeatable`)
+	fs.Var(&bumps, "bump", "filler file on the Pi, linked as bumps and as fallback content; repeatable")
+	fs.Parse(args)
+	if *out == "" || *root == "" || fs.NArg() == 0 || len(bumps) == 0 {
+		return errors.New(channelUsage + "\n(at least one -bump is required: FS42 can't schedule without filler)")
+	}
+	moved := map[string]string{}
+	for _, v := range seasons {
+		name, dates, ok := strings.Cut(v, "=")
+		if _, err := channel.SeasonDates(dates); !ok || err != nil {
+			return fmt.Errorf("-season %q: want name=Month D[ - Month D]", v)
+		}
+		moved[name] = dates
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	pool, err := openDB(ctx)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	cat := catalog.NewStore(pool)
+	mp, err := cat.Mapper(ctx)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(*out, 0o755); err != nil {
+		return err
+	}
+	rv := &channel.Resolver{Store: cat, Policy: catalog.Policy{PreferHeight: *height}}
+	type summary struct {
+		Key        string `json:"key"`
+		Network    string `json:"network_name"`
+		Number     int    `json:"number"`
+		ContentDir string `json:"content_dir"`
+		Members    int    `json:"members"`
+		Links      int    `json:"links"`
+	}
+	var sums []summary
+	var defs []*channel.Definition
+	for _, file := range fs.Args() {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		d, err := channel.Parse(data)
+		if err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+		defs = append(defs, d)
+		res, err := rv.Resolve(ctx, d)
+		if err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+		if len(res.Errors) > 0 {
+			return fmt.Errorf("%s: %d resolution errors; run channel check", file, len(res.Errors))
+		}
+		rev := strings.TrimPrefix(res.Digest, "sha256:")[:12]
+		if *n > 0 {
+			rev += fmt.Sprintf("-s%d", *n)
+		}
+		mine := map[string]string{}
+		for name, dates := range moved {
+			if slices.ContainsFunc(d.Seasons, func(s channel.Season) bool { return s.Name == name }) {
+				mine[name] = dates
+			}
+		}
+		if len(mine) > 0 {
+			rev += "-t" // dates moved for a test
+		}
+		cdir := path.Join(*root, d.Key, rev)
+		st, err := fs42.Compile(res, fs42.Options{ContentDir: cdir, Mapper: mp, Sample: *n, SeasonDates: mine, Filler: bumps})
+		if err != nil {
+			return err
+		}
+		plan, err := json.MarshalIndent(st.Links, "", " ")
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(*out, st.NetworkName+".json"), append(st.Config, '\n'), 0o644); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(*out, st.NetworkName+".links.json"), append(plan, '\n'), 0o644); err != nil {
+			return err
+		}
+		sums = append(sums, summary{st.Key, st.NetworkName, st.Number, cdir, st.Members, len(st.Links)})
+	}
+	if ps := channel.CheckLineup(defs); len(ps) > 0 {
+		return ps
+	}
+	for name := range moved {
+		if !slices.ContainsFunc(defs, func(d *channel.Definition) bool {
+			return slices.ContainsFunc(d.Seasons, func(s channel.Season) bool { return s.Name == name })
+		}) {
+			return fmt.Errorf("-season: no channel has a season %q", name)
+		}
+	}
+	return encode(w, sums)
 }

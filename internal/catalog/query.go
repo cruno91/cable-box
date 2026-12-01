@@ -203,6 +203,7 @@ func NormalizeTitle(s string) string {
 // Playable is an available episode or movie.
 type Playable struct {
 	ID         string
+	SourceID   string
 	Kind       string // episode or movie
 	Title      string
 	ShowID     string // empty for movies and orphans
@@ -245,7 +246,7 @@ type PlayableFilter struct {
 
 // Playables lists available episodes and movies matching f, by ID.
 func (s *Store) Playables(ctx context.Context, f PlayableFilter) ([]Playable, error) {
-	q := `select i.id, i.kind, i.title, coalesce(i.show_id::text, ''), coalesce(sh.title, ''),
+	q := `select i.id, i.source_id, i.kind, i.title, coalesce(i.show_id::text, ''), coalesce(sh.title, ''),
 			i.season_number, i.episode_number, coalesce(i.year, 0), coalesce(sh.year, 0), i.air_date,
 			coalesce(i.duration_ms, 0)
 		from media_items i left join media_items sh on sh.id = i.show_id
@@ -277,7 +278,7 @@ func (s *Store) Playables(ctx context.Context, f PlayableFilter) ([]Playable, er
 	ps, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Playable, error) {
 		var p Playable
 		var air *time.Time
-		err := r.Scan(&p.ID, &p.Kind, &p.Title, &p.ShowID, &p.ShowTitle, &p.Season, &p.Episode,
+		err := r.Scan(&p.ID, &p.SourceID, &p.Kind, &p.Title, &p.ShowID, &p.ShowTitle, &p.Season, &p.Episode,
 			&p.Year, &p.ShowYear, &air, &p.DurationMS)
 		if air != nil {
 			p.AirDate = air.Format(time.DateOnly)
