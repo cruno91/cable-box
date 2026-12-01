@@ -23,7 +23,8 @@ const channelUsage = `usage:
   manager channel check [-full] [-prefer-height N] FILE...   resolve definitions; print a report
   manager channel save [-prefer-height N] FILE...            resolve and store new revisions
   manager channel find [-kind show|movie] [-year N] TITLE    search the catalog
-  manager channel compile -out DIR -content-root PATH [-sample N] [-season NAME=DATES] [-bump PATH] FILE...
+  manager channel compile -out DIR -content-root PATH [-sample N] [-season NAME=DATES] [-bump PATH]
+                          [-filler-plan FILE] FILE...
                                                              write FS42 station configs and link plans`
 
 func channelCmd(args []string, w io.Writer) error {
@@ -211,10 +212,27 @@ func channelCompile(args []string, w io.Writer) error {
 	height := fs.Int("prefer-height", 0, "prefer versions at or below this height")
 	var seasons, bumps mapFlags
 	fs.Var(&seasons, "season", `move a season's dates for testing, "name=Month D[ - Month D]", repeatable`)
-	fs.Var(&bumps, "bump", "filler file on the Pi, linked as bumps and as fallback content; repeatable")
+	fs.Var(&bumps, "bump", "synthetic filler file on the Pi, linked as bumps and as fallback content; repeatable")
+	planFile := fs.String("filler-plan", "", `JSON {"channels": {KEY: fs42.FillerPlan}}: real ads and bumps per channel`)
 	fs.Parse(args)
 	if *out == "" || *root == "" || fs.NArg() == 0 || len(bumps) == 0 {
 		return errors.New(channelUsage + "\n(at least one -bump is required: FS42 can't schedule without filler)")
+	}
+	var plans struct {
+		Channels map[string]*fs42.FillerPlan `json:"channels"`
+	}
+	if *planFile != "" {
+		f, err := os.Open(*planFile)
+		if err != nil {
+			return err
+		}
+		dec := json.NewDecoder(f)
+		dec.DisallowUnknownFields()
+		err = dec.Decode(&plans)
+		f.Close()
+		if err != nil {
+			return fmt.Errorf("-filler-plan: %w", err)
+		}
 	}
 	moved := map[string]string{}
 	for _, v := range seasons {
@@ -281,7 +299,8 @@ func channelCompile(args []string, w io.Writer) error {
 			rev += "-t" // dates moved for a test
 		}
 		cdir := path.Join(*root, d.Key, rev)
-		st, err := fs42.Compile(res, fs42.Options{ContentDir: cdir, Mapper: mp, Sample: *n, SeasonDates: mine, Filler: bumps})
+		st, err := fs42.Compile(res, fs42.Options{ContentDir: cdir, Mapper: mp, Sample: *n, SeasonDates: mine, Filler: bumps,
+			Plan: plans.Channels[d.Key]})
 		if err != nil {
 			return err
 		}

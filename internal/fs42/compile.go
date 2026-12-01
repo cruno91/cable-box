@@ -4,9 +4,12 @@
 // Each pool becomes one flat tag directory of file symlinks. Each hour slot
 // is a two-position tag list, one per half hour, with max_duration per
 // position set to the minutes left in that position's block: FS42 resumes
-// mid-hour after content that ends on the half hour. Filler is linked into
-// the bump directory and the fallback tag directory, so a remainder no pool
-// member fits plays filler. Seasons become week_overrides; an hour a season
+// mid-hour after content that ends on the half hour. Synthetic filler is
+// linked into the bump directory and the fallback tag directory, so a
+// remainder no pool member fits plays filler. A FillerPlan replaces it with
+// real bumps and ads: one directory per distinct clip set, picked per pool
+// through tag_overrides, with dated and day-part clips in subdirectories
+// named in meta_hints. Seasons become week_overrides; an hour a season
 // touches is emitted whole, the other half taken from the regular schedule.
 package fs42
 
@@ -17,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 	"unicode"
@@ -44,8 +48,12 @@ type Options struct {
 	// SeasonDates replaces a season's dates (testing a season out of
 	// season). Replaced seasons come first, so they win any overlap.
 	SeasonDates map[string]string
-	// Filler lists absolute filler files on the Pi; at least one is required.
+	// Filler lists absolute synthetic filler files on the Pi; at least one is
+	// required. They are the bumps and fallback fill unless Plan has bumps.
 	Filler []string
+	// Plan assigns real ads and bumps; nil keeps the channel commercial-free
+	// with only the synthetic filler.
+	Plan *FillerPlan
 }
 
 // Link is one planned symlink: ContentDir/Dir/Name -> Target.
@@ -82,9 +90,9 @@ func Compile(res *channel.Resolution, o Options) (*Station, error) {
 	if len(o.Filler) == 0 {
 		return nil, fmt.Errorf("fs42: no filler: FS42 can't schedule without it")
 	}
-	for _, dir := range []string{BumpDir, FillDir} {
-		if _, ok := res.Pools[dir]; ok {
-			return nil, fmt.Errorf("fs42: %s: pool name %q is reserved", res.Key, dir)
+	for pool := range res.Pools {
+		if pool == BumpDir || pool == FillDir || fillerDirRE.MatchString(pool) {
+			return nil, fmt.Errorf("fs42: %s: pool name %q is reserved", res.Key, pool)
 		}
 	}
 	d := res.Definition
@@ -127,7 +135,6 @@ func Compile(res *channel.Resolution, o Options) (*Station, error) {
 			return nil, fmt.Errorf("fs42: filler %q: want an absolute path with a unique file name", f)
 		}
 		fillNames[name] = true
-		st.Links = append(st.Links, Link{BumpDir, name, f}, Link{FillDir, name, f})
 	}
 
 	conf := map[string]any{
@@ -135,6 +142,25 @@ func Compile(res *channel.Resolution, o Options) (*Station, error) {
 		"network_type": "standard", "schedule_increment": 30, "break_strategy": "end", "commercial_free": true,
 		"content_dir": o.ContentDir, "bump_dir": BumpDir, "fallback_tag": FillDir,
 		"standby_image": "runtime/standby.png", "be_right_back_media": "runtime/brb.png",
+	}
+	var fillClips []Clip
+	if o.Plan != nil {
+		var err error
+		if fillClips, err = applyPlan(conf, st, res, o.Plan, o.ContentDir); err != nil {
+			return nil, err
+		}
+	}
+	for _, f := range o.Filler {
+		name := f[strings.LastIndexByte(f, '/')+1:]
+		if conf["bump_dir"] == BumpDir {
+			st.Links = append(st.Links, Link{BumpDir, name, f})
+		}
+		if fillClips == nil {
+			st.Links = append(st.Links, Link{FillDir, name, f})
+		}
+	}
+	for _, c := range fillClips {
+		st.Links = append(st.Links, Link{FillDir, path.Base(c.Path), c.Path})
 	}
 	base := map[string]*[channel.SlotsPerDay]cell{}
 	for _, day := range channel.Days {

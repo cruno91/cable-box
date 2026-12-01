@@ -20,7 +20,8 @@ import (
 	"syscall"
 )
 
-// Link is one planned symlink: Root/Dir/Name -> Target.
+// Link is one planned symlink: Root/Dir/Name -> Target. Dir is one name or
+// two (name/name).
 type Link struct {
 	Dir    string `json:"dir"`
 	Name   string `json:"name"`
@@ -49,7 +50,7 @@ type Result struct {
 	Failed  []Failure `json:"failed"`
 }
 
-var dirRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+var dirRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}(/[a-z][a-z0-9-]{0,31})?$`)
 
 // Build creates the tree. It returns an error, before creating anything, if
 // the options or the mounts are wrong; per-link problems are in Result.

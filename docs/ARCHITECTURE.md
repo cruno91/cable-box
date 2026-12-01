@@ -74,7 +74,9 @@ Rules:
 ```text
 /var/lib/fs42-manager/generations/<gen>/channels/<channel>/<revision>/
     <pool>/<title>--<id>.<ext>   -> /mnt/nas/...   (file symlink, never a directory)
-    bump/<filler>.<ext>          -> operator filler
+    bump/ fill/<filler>.<ext>    -> synthetic filler (no plan bumps)
+    ads-N/[hM/]<file>            -> operator ads and trailers (filler plan)
+    bumps-N/[hM/]<file>          -> operator bumps; default set also in fill/
 ```
 
 - One content root per channel revision. Never share a root across channels: FS42 would suppress overlapping airings.

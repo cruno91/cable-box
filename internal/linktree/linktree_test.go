@@ -46,6 +46,8 @@ func TestBuild(t *testing.T) {
 		{"cartoons", "upper--1.MKV", nas + "/TV/Show/e1.MKV"},
 		{"cartoons", "../up--1.mkv", nas + "/TV/Show/e1.MKV"},
 		{"Bad Dir", "x--1.mkv", nas + "/TV/Show/e1.MKV"},
+		{"ads-1/h1/x", "x--1.mkv", nas + "/TV/Show/e1.MKV"},
+		{"ads-1/h1", "sub--1.mkv", nas + "/TV/Show/e1.MKV"},
 		{"cartoons", "rel--1.mkv", "TV/Show/e1.MKV"},
 		{"cartoons", "dots--1.mkv", nas + "/TV/../TV/Show/e1.MKV"},
 		{"cartoons", "locked--1.mkv", nas + "/locked.mkv"},
@@ -58,9 +60,9 @@ func TestBuild(t *testing.T) {
 	}
 	want := []string{"duplicate link", "target: no such file or directory", "target resolves outside the allowed roots",
 		"target resolves outside the allowed roots", "target is not a regular file", "link extension not allowed",
-		"bad link name", "bad directory name", "target is not a clean absolute path", "target is not a clean absolute path",
+		"bad link name", "bad directory name", "bad directory name", "target is not a clean absolute path", "target is not a clean absolute path",
 		"target: not readable: permission denied"}
-	if res.Created != 2 || len(res.Failed) != len(want) {
+	if res.Created != 3 || len(res.Failed) != len(want) {
 		t.Fatalf("result = %+v", res)
 	}
 	for i, f := range res.Failed {
@@ -70,6 +72,9 @@ func TestBuild(t *testing.T) {
 	}
 	if got, err := os.Readlink(filepath.Join(root, "cartoons", plan[0].Name)); err != nil || got != plan[0].Target {
 		t.Fatalf("link = %q, %v", got, err)
+	}
+	if _, err := os.Readlink(filepath.Join(root, "ads-1", "h1", "sub--1.mkv")); err != nil {
+		t.Fatalf("subdirectory link: %v", err)
 	}
 	entries, _ := os.ReadDir(filepath.Join(root, "cartoons"))
 	if len(entries) != 2 {

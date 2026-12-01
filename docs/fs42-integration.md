@@ -43,6 +43,10 @@ A step succeeds only if **all** of these hold:
 - Channel numbers and network names are unique across all configs, managed or not.
 - A slot's `tags` list splits the hour evenly by position. Compile every hour to a two-tag list, one per half hour, with `max_duration` per position set to the minutes left in that position's block. `max_duration` counts from the slot, not from when content starts, and FS42 resumes mid-hour after content that ends on the half hour.
 - Without `fallback_tag`, a slot with no member short enough fails the whole day (`MatchingContentNotFound`), e.g. the half hour after a 90-minute movie in a two-hour block. Link the filler into a `fill` tag directory too and set `fallback_tag` to it. The fallback fill has no `max_duration`, so it must hold only short filler.
+- Real ads and bumps come from a filler plan (`manager channel compile -filler-plan`). Each distinct clip set is linked once as `ads-N/` or `bumps-N/`; the station default goes in `commercial_dir`/`bump_dir`, and pools pick theirs through `tag_overrides` keyed by pool. Default bumps without hints become the fallback fill. Without a plan, or for a channel without default bumps, the synthetic `-bump` files stay the bump dir and fill.
+- `commercial_free: false` makes breaks use `commercial_dir`. The station default must include ads without hints, or a break can find none and shows the BRB image.
+- Clips with a `date_range` or `day_part` go in `ads-N/hM/` subdirectories, each named in `meta_hints` by absolute path (`tags` must be a list: FS42 iterates it). Clips with a matching hint join the unhinted ones; they don't replace them. Day parts are FS42's defaults: morning 6–10, daytime 10–18, prime 18–23, late 23–02, overnight 02–06.
+- Don't name filler subdirectories after a month, weekday, day part, date range or `prebump`/`postbump`: FS42 reads folder names as hints.
 - Compile seasons to `week_overrides` keyed by the season's dates. FS42 falls back to the regular schedule per hour, so a season that overrides half an hour must emit the whole hour, taking the other half from the regular schedule.
 
 ## Media links

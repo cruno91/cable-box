@@ -131,6 +131,18 @@ func TestChannel(t *testing.T) {
 	if err != nil || !strings.Contains(string(plan), `"target": "/mnt/nas/TV/Show/s01e01.mkv"`) || !strings.Contains(string(plan), `"dir": "bump"`) {
 		t.Fatalf("plan: %v\n%s", err, plan)
 	}
+	fp := filepath.Join(dir, "plan.json")
+	os.WriteFile(fp, []byte(`{"channels": {"a": {"default": {"ads": [{"path": "/pi/ads/x.mp4"}]}}}}`), 0o644)
+	if err := channelCmd([]string{"compile", "-out", gen, "-content-root", "/pi/gen", "-bump", "/b.mp4", "-filler-plan", fp, a}, &out); err != nil {
+		t.Fatalf("compile with plan: %v", err)
+	}
+	if conf, _ = os.ReadFile(filepath.Join(gen, "cm_a.json")); !strings.Contains(string(conf), `"commercial_dir": "ads-1"`) {
+		t.Fatalf("config with plan:\n%s", conf)
+	}
+	os.WriteFile(fp, []byte(`{"channels": {}, "extra": 1}`), 0o644)
+	if err := channelCmd([]string{"compile", "-out", gen, "-content-root", "/pi/gen", "-bump", "/b.mp4", "-filler-plan", fp, a}, &out); err == nil {
+		t.Fatal("unknown plan field accepted")
+	}
 	if err := channelCmd([]string{"compile", "-out", gen, "-content-root", "/pi/gen", "-bump", "/b.mp4", "-season", "xmas=December 1", a}, &out); err == nil {
 		t.Fatal("unknown season accepted")
 	}

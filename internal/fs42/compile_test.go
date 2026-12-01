@@ -229,3 +229,70 @@ func TestLinkName(t *testing.T) {
 		}
 	}
 }
+
+func TestCompilePlan(t *testing.T) {
+	kids := []fs42.Clip{{Path: "/ads/cereal.mp4"}, {Path: "/ads/toy.mp4"}, {Path: "/ads/xmas-toy.mp4", DateRange: "November 20 - December 31"}}
+	plan := &fs42.FillerPlan{
+		Default: fs42.FillerSet{
+			Ads:   []fs42.Clip{{Path: "/ads/car.mp4"}, {Path: "/ads/info.mp4", DayPart: "overnight"}, {Path: "/ads/xmas.mp4", DateRange: "November 20 - December 31"}},
+			Bumps: []fs42.Clip{{Path: "/bumps/id.mp4"}, {Path: "/bumps/snow.mp4", DateRange: "December 1 - December 31"}},
+		},
+		Pools: map[string]fs42.FillerSet{
+			"cartoons": {Ads: kids, Bumps: []fs42.Clip{{Path: "/bumps/toon.mp4"}}},
+			"sitcoms":  {Ads: []fs42.Clip{kids[2], kids[1], kids[0]}},
+		},
+	}
+	st, c := compile(t, fs42.Options{Plan: plan})
+	for k, want := range map[string]string{
+		"commercial_free": "false", "commercial_dir": `"ads-1"`, "bump_dir": `"bumps-1"`,
+		"tag_overrides": `{"cartoons":{"bump_dir":"bumps-2","commercial_dir":"ads-2"},"sitcoms":{"commercial_dir":"ads-2"}}`,
+		"meta_hints": `[{"date_range":"December 1 - December 31","tags":["/gen/toons-east/r1/bumps-1/h1"]},` +
+			`{"day_part":"overnight","tags":["/gen/toons-east/r1/ads-1/h1"]},` +
+			`{"date_range":"November 20 - December 31","tags":["/gen/toons-east/r1/ads-1/h2"]},` +
+			`{"date_range":"November 20 - December 31","tags":["/gen/toons-east/r1/ads-2/h1"]}]`,
+	} {
+		var buf bytes.Buffer
+		json.Compact(&buf, c.StationConf[k])
+		if got := buf.String(); got != want {
+			t.Errorf("%s = %s, want %s", k, got, want)
+		}
+	}
+	var filler []string
+	for _, l := range st.Links[11:] {
+		filler = append(filler, l.Dir+"/"+l.Name)
+	}
+	if want := "bumps-1/id.mp4 bumps-1/h1/snow.mp4 ads-1/car.mp4 ads-1/h1/info.mp4 ads-1/h2/xmas.mp4 " +
+		"ads-2/cereal.mp4 ads-2/toy.mp4 ads-2/h1/xmas-toy.mp4 bumps-2/toon.mp4 fill/id.mp4"; strings.Join(filler, " ") != want {
+		t.Fatalf("filler links = %s", strings.Join(filler, " "))
+	}
+
+	// Without default bumps the synthetic filler stays the bump dir and fill.
+	free := &fs42.FillerPlan{CommercialFree: true, Pools: map[string]fs42.FillerSet{"cartoons": {Bumps: []fs42.Clip{{Path: "/bumps/toon.mp4"}}}}}
+	st, c = compile(t, fs42.Options{Plan: free})
+	if string(c.StationConf["bump_dir"]) != `"bump"` || string(c.StationConf["commercial_free"]) != "true" || len(st.Links) != 16 {
+		t.Fatalf("commercial-free plan: bump_dir %s, %d links", c.StationConf["bump_dir"], len(st.Links))
+	}
+
+	for name, p := range map[string]fs42.FillerPlan{
+		"unknown pool":         {CommercialFree: true, Pools: map[string]fs42.FillerSet{"news": {Bumps: []fs42.Clip{{Path: "/b.mp4"}}}}},
+		"no default ads":       {},
+		"only hinted ads":      {Default: fs42.FillerSet{Ads: []fs42.Clip{{Path: "/a.mp4", DayPart: "late"}}}},
+		"ads but free":         {CommercialFree: true, Pools: map[string]fs42.FillerSet{"cartoons": {Ads: []fs42.Clip{{Path: "/a.mp4"}}}}},
+		"only hinted bumps":    {CommercialFree: true, Default: fs42.FillerSet{Bumps: []fs42.Clip{{Path: "/b.mp4", DayPart: "late"}}}},
+		"bad day part":         {Default: fs42.FillerSet{Ads: []fs42.Clip{{Path: "/a.mp4"}, {Path: "/c.mp4", DayPart: "noon"}}}},
+		"single date":          {Default: fs42.FillerSet{Ads: []fs42.Clip{{Path: "/a.mp4"}, {Path: "/c.mp4", DateRange: "May 1"}}}},
+		"relative path":        {Default: fs42.FillerSet{Ads: []fs42.Clip{{Path: "a.mp4"}}}},
+		"duplicate name":       {Default: fs42.FillerSet{Ads: []fs42.Clip{{Path: "/x/a.mp4"}, {Path: "/y/a.mp4"}}}},
+		"same file, two hints": {Default: fs42.FillerSet{Ads: []fs42.Clip{{Path: "/a.mp4"}, {Path: "/a.mp4", DayPart: "late"}}}},
+	} {
+		o := fs42.Options{ContentDir: "/x", Mapper: mapper(t), Filler: []string{"/b1.mp4"}, Plan: &p}
+		if _, err := fs42.Compile(resolution(t), o); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	res := resolution(t)
+	res.Pools["ads-1"] = res.Pools["cartoons"]
+	if _, err := fs42.Compile(res, fs42.Options{ContentDir: "/x", Mapper: mapper(t), Filler: []string{"/b.mp4"}}); err == nil {
+		t.Fatal("reserved pool name ads-1 accepted")
+	}
+}
