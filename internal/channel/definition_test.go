@@ -108,6 +108,9 @@ func TestValidateRejects(t *testing.T) {
 		{"schema", func(m map[string]any) { m["schema"] = 2 }, "schema: must be 1"},
 		{"key", func(m map[string]any) { m["key"] = "Bad Key" }, "key: must match"},
 		{"name", func(m map[string]any) { m["name"] = " " }, "name: required"},
+		{"name spaces", func(m map[string]any) { m["name"] = "ABC " }, "name: must be at most 40"},
+		{"name control", func(m map[string]any) { m["name"] = "A\tB" }, "name: must be at most 40"},
+		{"name long", func(m map[string]any) { m["name"] = strings.Repeat("x", 41) }, "name: must be at most 40"},
 		{"number", func(m map[string]any) { m["number"] = 0 }, "number: must be"},
 		{"timezone", func(m map[string]any) { m["timezone"] = "Mars/Base" }, "unknown zone"},
 		{"no timezone", func(m map[string]any) { delete(m, "timezone") }, "timezone: required"},
@@ -239,11 +242,11 @@ func TestSeasonsReject(t *testing.T) {
 }
 
 func TestCheckLineup(t *testing.T) {
-	a, b, c := def(t, nil), def(t, nil), def(t, func(m map[string]any) { m["key"] = "other"; m["number"] = 7 })
+	a, b, c := def(t, nil), def(t, nil), def(t, func(m map[string]any) { m["key"] = "other"; m["number"] = 7; m["name"] = "Other" })
 	if ps := channel.CheckLineup([]*channel.Definition{a, c}); len(ps) != 0 {
 		t.Fatal(ps)
 	}
-	if ps := channel.CheckLineup([]*channel.Definition{a, b, c}); len(ps) != 2 {
-		t.Fatalf("problems = %v, want key and number", ps)
+	if ps := channel.CheckLineup([]*channel.Definition{a, b, c}); len(ps) != 3 {
+		t.Fatalf("problems = %v, want key, number and name", ps)
 	}
 }

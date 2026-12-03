@@ -102,10 +102,10 @@ func js(v any) string { b, _ := json.Marshal(v); return string(b) }
 
 func TestCompileSlots(t *testing.T) {
 	st, c := compile(t, fs42.Options{})
-	if st.NetworkName != "cm_toons_east" || st.Number != 6 || st.Members != 11 {
+	if st.NetworkName != "Toons East" || st.Number != 6 || st.Members != 11 {
 		t.Fatalf("station = %+v", st)
 	}
-	for k, want := range map[string]string{"network_name": `"cm_toons_east"`, "network_long_name": `"Toons East"`,
+	for k, want := range map[string]string{"network_name": `"Toons East"`, "network_long_name": `"Toons East"`,
 		"channel_number": "6", "content_dir": `"/gen/toons-east/r1"`, "bump_dir": `"bump"`, "fallback_tag": `"fill"`, "commercial_free": "true"} {
 		if got := string(c.StationConf[k]); got != want {
 			t.Errorf("%s = %s, want %s", k, got, want)

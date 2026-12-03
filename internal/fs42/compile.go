@@ -73,8 +73,9 @@ type Station struct {
 	Members     int             `json:"members"` // before sampling
 }
 
-// NetworkName is the FS42 network name for a channel key. It never changes.
-func NetworkName(key string) string { return "cm_" + strings.ReplaceAll(key, "-", "_") }
+// ConfName is the base name of a channel's station config and link plan
+// files, from its key. It marks the config as managed and never changes.
+func ConfName(key string) string { return "cm_" + strings.ReplaceAll(key, "-", "_") }
 
 var dayNames = map[string]string{"mon": "monday", "tue": "tuesday", "wed": "wednesday", "thu": "thursday",
 	"fri": "friday", "sat": "saturday", "sun": "sunday"}
@@ -103,7 +104,7 @@ func Compile(res *channel.Resolution, o Options) (*Station, error) {
 		}
 	}
 
-	st := &Station{Key: res.Key, NetworkName: NetworkName(res.Key), Number: res.Number}
+	st := &Station{Key: res.Key, NetworkName: res.Definition.Name, Number: res.Number}
 	shortest := map[string]int{}
 	for _, b := range sched {
 		if b.Pool != "" && (shortest[b.Pool] == 0 || b.Minutes() < shortest[b.Pool]) {
@@ -138,7 +139,7 @@ func Compile(res *channel.Resolution, o Options) (*Station, error) {
 	}
 
 	conf := map[string]any{
-		"network_name": st.NetworkName, "network_long_name": d.Name, "channel_number": d.Number,
+		"network_name": d.Name, "network_long_name": d.Name, "channel_number": d.Number,
 		"network_type": "standard", "schedule_increment": 30, "break_strategy": "end", "commercial_free": true,
 		"content_dir": o.ContentDir, "bump_dir": BumpDir, "fallback_tag": FillDir,
 		"standby_image": "runtime/standby.png", "be_right_back_media": "runtime/brb.png",

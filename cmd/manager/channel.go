@@ -308,10 +308,10 @@ func channelCompile(args []string, w io.Writer) error {
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(*out, st.NetworkName+".json"), append(st.Config, '\n'), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(*out, fs42.ConfName(st.Key)+".json"), append(st.Config, '\n'), 0o644); err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(*out, st.NetworkName+".links.json"), append(plan, '\n'), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(*out, fs42.ConfName(st.Key)+".links.json"), append(plan, '\n'), 0o644); err != nil {
 			return err
 		}
 		sums = append(sums, summary{st.Key, st.NetworkName, st.Number, cdir, st.Members, len(st.Links)})

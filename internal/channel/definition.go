@@ -31,6 +31,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/cruno91/cablebox/internal/catalog"
 )
@@ -236,6 +238,9 @@ func (d *Definition) Validate() error {
 	}
 	if strings.TrimSpace(d.Name) == "" {
 		add("name", "required")
+	} else if d.Name != strings.TrimSpace(d.Name) || utf8.RuneCountInString(d.Name) > 40 ||
+		strings.ContainsFunc(d.Name, unicode.IsControl) {
+		add("name", "must be at most 40 characters, without surrounding spaces or control characters")
 	}
 	if d.Number < 1 || d.Number > 999 {
 		add("number", "must be 1–999")

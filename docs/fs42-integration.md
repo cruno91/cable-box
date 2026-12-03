@@ -33,7 +33,7 @@ A step succeeds only if **all** of these hold:
 
 ## Station configs
 
-- Use `"network_type": "standard"` with an absolute, per-revision `content_dir`. The network name is `cm_<key>` and never changes.
+- Use `"network_type": "standard"` with an absolute, per-revision `content_dir`. The network name is the definition's `name`, shown in the guide; renaming a channel makes it a new FS42 station. Config and link plan files are `cm_<key>.json` and `cm_<key>.links.json`.
 - Always set `bump_dir` to a directory that contains media, even when `commercial_free` is set. Without it, scheduling fails.
 - FS42 skips invalid configs at load time without failing. Before every build, the probe's `stations` output must show:
   - `schema_found: true`

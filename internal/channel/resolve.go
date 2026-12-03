@@ -445,7 +445,7 @@ func digest(d *Definition, p catalog.Policy, pools map[string]*PoolResult) (stri
 // definition.
 func CheckLineup(ds []*Definition) Problems {
 	var ps Problems
-	keys, nums := map[string]string{}, map[int]string{}
+	keys, nums, names := map[string]string{}, map[int]string{}, map[string]string{}
 	for _, d := range ds {
 		if k, ok := keys[d.Key]; ok {
 			ps = append(ps, Problem{"key", fmt.Sprintf("%q is used by %s and %s", d.Key, k, d.Name)})
@@ -453,7 +453,10 @@ func CheckLineup(ds []*Definition) Problems {
 		if n, ok := nums[d.Number]; ok {
 			ps = append(ps, Problem{"number", fmt.Sprintf("%d is used by %s and %s", d.Number, n, d.Name)})
 		}
-		keys[d.Key], nums[d.Number] = d.Name, d.Name
+		if k, ok := names[d.Name]; ok {
+			ps = append(ps, Problem{"name", fmt.Sprintf("%q is used by %s and %s", d.Name, k, d.Key)})
+		}
+		keys[d.Key], nums[d.Number], names[d.Name] = d.Name, d.Name, d.Key
 	}
 	return ps
 }
